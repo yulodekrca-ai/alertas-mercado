@@ -1,0 +1,58 @@
+name: Monitor de Alertas de Mercado (ntfy)
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: "Elegi 'normal' para monitorear o 'test' para enviar un push de prueba"
+        required: true
+        default: "normal"
+        type: choice
+        options:
+          - normal
+          - test
+
+jobs:
+  monitorear:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Restaurar historial de cooldown anti-spam
+        uses: actions/cache/restore@v4
+        with:
+          path: estado_alertas.json
+          key: alertas-estado-${{ github.run_id }}
+          restore-keys: |
+            alertas-estado-
+
+      - name: Ejecutar agente de alertas
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          COOLDOWN_HORAS: "6"
+        run: |
+          if [ "${{ github.event.inputs.modo }}" = "test" ]; then
+            python monitor_alertas.py --test
+          else
+            python monitor_alertas.py
+          fi
+
+      - name: Guardar historial de cooldown anti-spam
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: estado_alertas.json
+          key: alertas-estado-${{ github.run_id }}
